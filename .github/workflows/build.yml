@@ -1,0 +1,49 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Tests und App-Build (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Werkzeuge
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+          node --version
+
+      - name: Rechenwerk testen
+        run: make -C @App/ti56-mac test
+
+      - name: App bauen (universal, ad hoc signiert)
+        run: make -C @App/ti56-mac build
+
+      - name: App prüfen
+        run: |
+          APP="@App/ti56-mac/build/TI-56.app"
+          codesign --verify --strict --verbose=2 "$APP"
+          lipo -archs "$APP/Contents/MacOS/TI56"
+          plutil -lint "$APP/Contents/Info.plist"
+
+      - name: App packen
+        run: ditto -c -k --keepParent "@App/ti56-mac/build/TI-56.app" TI-56.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TI-56-app
+          path: TI-56.zip
+          if-no-files-found: error

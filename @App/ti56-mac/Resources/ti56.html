@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="ti56:version" content="0.1.0">
+<title>TI-56</title>
+<style>
+  :root {
+    --gold: #d6a640;
+    --led: #ff3a2e;
+    --led-off: rgba(255, 58, 46, 0.075);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #141416;
+    font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-user-select: none; user-select: none; cursor: default;
+  }
+  #stage { position: absolute; top: 0; left: 0; width: 380px; height: 730px; transform-origin: 0 0; }
+  #calc {
+    position: absolute; inset: 0;
+    border-radius: 28px;
+    background: linear-gradient(180deg, #2b2b2f 0%, #1d1d20 60%, #18181a 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), inset 0 -2px 0 rgba(0,0,0,0.5);
+    padding: 18px 20px 16px;
+  }
+
+  /* Kopf mit Anzeige */
+  #head {
+    border-radius: 14px;
+    padding: 12px 12px 8px;
+    background: linear-gradient(180deg, #4a4a50 0%, #36363b 45%, #2c2c30 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 2px 6px rgba(0,0,0,0.45);
+  }
+  #glass {
+    height: 74px; border-radius: 8px;
+    background: radial-gradient(120% 140% at 50% 0%, #2a0808 0%, #140303 55%, #0c0202 100%);
+    box-shadow: inset 0 2px 8px rgba(0,0,0,0.9), inset 0 0 0 1px rgba(0,0,0,0.8), 0 1px 0 rgba(255,255,255,0.12);
+    display: flex; align-items: center; justify-content: center;
+    position: relative; overflow: hidden;
+  }
+  #glass::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,0.07) 0%, rgba(255,255,255,0) 40%);
+    pointer-events: none;
+  }
+  #led { width: 304px; height: 44px; overflow: visible; }
+  #led .seg { fill: var(--led-off); }
+  #led .seg.on { fill: var(--led); }
+  #led .lit { filter: drop-shadow(0 0 2.5px rgba(255, 50, 35, 0.85)); }
+  #led.flash .lit { animation: flash 0.6s steps(1) infinite; }
+  @keyframes flash { 50% { opacity: 0.08; } }
+
+  #ann {
+    display: flex; gap: 9px; justify-content: flex-start; align-items: center;
+    height: 16px; margin-top: 6px; padding: 0 4px;
+    font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em;
+    color: rgba(255,255,255,0.18);
+  }
+  #ann span.on { color: #f0e6d0; }
+  #ann span.gold.on { color: var(--gold); }
+  #ann .grow { flex: 1; }
+
+  #brand {
+    display: flex; align-items: baseline; gap: 10px;
+    margin: 10px 4px 2px;
+  }
+  #brand b { font-size: 19px; color: #ecebe8; letter-spacing: 0.04em; font-weight: 800; }
+  #brand i { font-style: normal; font-size: 9.5px; color: #9c9a95; letter-spacing: 0.14em; text-transform: uppercase; }
+  #brand .grow { flex: 1; }
+  .pill {
+    font: inherit; font-size: 10px; font-weight: 600; letter-spacing: 0.05em;
+    color: #d8d6d0; background: #3a3a3f; border: 0; border-radius: 9px;
+    padding: 3px 9px; cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 1px 2px rgba(0,0,0,0.5);
+  }
+  .pill:active { transform: translateY(1px); }
+  .pill.on { background: var(--gold); color: #1b1b1b; }
+
+  /* Tastenfeld */
+  #keys {
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    column-gap: 12px; row-gap: 4px;
+    margin-top: 12px;
+  }
+  .cell { display: flex; flex-direction: column; align-items: stretch; }
+  .sec {
+    height: 15px; line-height: 15px; text-align: center;
+    font-size: 10.5px; font-weight: 600; color: var(--gold); white-space: nowrap;
+  }
+  .key {
+    height: 46px; border: 0; border-radius: 8px; padding: 0;
+    font: inherit; font-size: 15px; font-weight: 600;
+    color: #f3f2ef; background: linear-gradient(180deg, #45454b 0%, #34343a 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 3px 0 #141416, 0 4px 6px rgba(0,0,0,0.45);
+    cursor: pointer; transition: transform 40ms, box-shadow 40ms;
+  }
+  .key.down {
+    transform: translateY(2px);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 1px 0 #141416, 0 1px 2px rgba(0,0,0,0.4);
+  }
+  .key.num { color: #202022; background: linear-gradient(180deg, #f1ede4 0%, #d9d3c6 100%); font-size: 18px; }
+  .key.num.small { font-size: 15px; }
+  .key.op { background: linear-gradient(180deg, #8d6b45 0%, #74552f 100%); font-size: 19px; }
+  .key.gold { color: #1d1d1d; background: linear-gradient(180deg, #e2b553 0%, #c4912c 100%); }
+  .key.prog { font-size: 13px; letter-spacing: 0.02em; }
+  .key.armed { box-shadow: inset 0 0 0 2px var(--gold), 0 3px 0 #141416; }
+
+  /* Programmliste und Hilfe */
+  .sheet {
+    position: absolute; left: 14px; right: 14px; top: 186px; bottom: 14px;
+    background: rgba(22, 22, 25, 0.97); border-radius: 14px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.08);
+    display: none; flex-direction: column; overflow: hidden; z-index: 5;
+    color: #e8e6e1;
+  }
+  .sheet.open { display: flex; }
+  .sheet header {
+    display: flex; align-items: center; padding: 10px 12px 8px;
+    font-size: 12px; font-weight: 700; letter-spacing: 0.06em;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .sheet header .grow { flex: 1; }
+  .sheet .body { overflow-y: auto; flex: 1; padding: 4px 0; }
+  #list .row {
+    display: grid; grid-template-columns: 34px 34px 1fr; gap: 6px;
+    padding: 2px 14px; font: 12px/18px ui-monospace, Menlo, monospace; color: #bdbab3; cursor: pointer;
+  }
+  #list .row .code { color: #8a8782; }
+  #list .row .name { color: #efede8; }
+  #list .row.nop .name { color: #5b5955; }
+  #list .row.pc { background: rgba(214,166,64,0.22); }
+  #list .row:hover { background: rgba(255,255,255,0.06); }
+  #help .body { padding: 8px 14px; font-size: 11.5px; line-height: 1.5; color: #cfccc5; }
+  #help h4 { margin: 10px 0 3px; font-size: 11px; color: var(--gold); letter-spacing: 0.05em; }
+  #help table { border-collapse: collapse; width: 100%; }
+  #help td { padding: 1px 0; vertical-align: top; }
+  #help td:first-child { width: 112px; color: #efede8; font-family: ui-monospace, Menlo, monospace; font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="calc">
+    <div id="head">
+      <div id="glass"><svg id="led" viewBox="0 0 280 36" preserveAspectRatio="xMidYMid meet"></svg></div>
+      <div id="ann">
+        <span id="a-2nd" class="gold">2nd</span>
+        <span id="a-inv">INV</span>
+        <span id="a-angle" class="on">DEG</span>
+        <span id="a-fix">FIX</span>
+        <span id="a-par">( 0</span>
+        <span id="a-pend"></span>
+        <span class="grow"></span>
+        <span id="a-lrn" class="gold">LRN</span>
+        <span id="a-run">RUN</span>
+      </div>
+    </div>
+    <div id="brand">
+      <b>TI-56</b><i>Programmierbar · AOS</i><span class="grow"></span>
+      <button class="pill" id="b-list" title="Programmliste (⌘L)">Liste</button>
+      <button class="pill" id="b-help" title="Tastatur und Bedienung (?)">?</button>
+    </div>
+    <div id="keys"></div>
+
+    <div class="sheet" id="list">
+      <header>PROGRAMM · 100 SCHRITTE<span class="grow"></span><button class="pill" data-close>Schließen</button></header>
+      <div class="body" id="list-body"></div>
+    </div>
+    <div class="sheet" id="help">
+      <header>BEDIENUNG<span class="grow"></span><button class="pill" data-close>Schließen</button></header>
+      <div class="body">
+        <h4>TASTATUR DES MAC</h4>
+        <table>
+          <tr><td>0–9 . ,</td><td>Ziffern, Dezimalpunkt</td></tr>
+          <tr><td>+ - * / ^</td><td>+ − × ÷ yˣ</td></tr>
+          <tr><td>( )  ⏎ =</td><td>Klammern, Ergebnis</td></tr>
+          <tr><td>⌫  esc</td><td>CE, CLR</td></tr>
+          <tr><td>f  i</td><td>2nd, INV</td></tr>
+          <tr><td>n  e</td><td>+/−, EE</td></tr>
+          <tr><td>s  r  m  x</td><td>STO, RCL, SUM, x⇄t</td></tr>
+          <tr><td>q  w  v  l</td><td>x², √x, 1/x, lnx</td></tr>
+          <tr><td>p</td><td>π</td></tr>
+          <tr><td>L  g  S  R</td><td>LRN, GTO, SBR, RST</td></tr>
+          <tr><td>Leertaste</td><td>R/S</td></tr>
+          <tr><td>→  ←</td><td>SST, BST</td></tr>
+          <tr><td>⌘C  ⌘V  ⌘L</td><td>Anzeige kopieren, Zahl einfügen, Liste</td></tr>
+        </table>
+        <h4>RECHNEN</h4>
+        Algebraisch mit Vorrang: yˣ vor × ÷ vor + −, bis zu 9 Klammerebenen. INV kehrt die nächste Funktion um
+        (eˣ, 10ˣ, arcsin, ˣ√y, Abzug aus dem Speicher, R→P, Bruchteil, Σ−). STO, RCL, SUM, Prd, Exc wirken auf die
+        Speicher 0–9. Fix n rundet die Anzeige, INV Fix hebt das auf. Ein Fehler lässt die Anzeige blinken; CE oder CLR löscht ihn.
+        <h4>PROGRAMMIEREN</h4>
+        LRN schaltet in den Lernmodus: Die Anzeige zeigt Schritt und Tastencode (Zeile·Spalte, Zweitfunktion Spalte+5).
+        SST und BST blättern, 2nd Ins und 2nd Del fügen ein und löschen. GTO nn, SBR nn, x=t nn, x≥t nn und Dsz nn
+        springen an die zweistellige Adresse nn; Dsz zählt Speicher 0 herunter. rtn kehrt aus dem Unterprogramm zurück
+        (2 Ebenen). RST setzt auf Schritt 00, R/S startet und hält an, Pause zeigt die Anzeige kurz.
+        2nd CP löscht das Programm, 2nd CMs die Speicher.
+        <h4>BEISPIEL: n! IM PROGRAMM</h4>
+        <code>LRN STO 0 1 STO 1 RCL 0 2nd Prd 1 2nd Dsz 0 5 RCL 1 R/S LRN</code><br>
+        Dann <code>RST 6 R/S</code> → 720.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="engine.js"></script>
+<script>
+(() => {
+  'use strict';
+  const { Engine, LAYOUT, NAME, codeOf } = window.TI56Engine;
+
+  // ---------- Zustand ----------
+  function loadSaved() {
+    try {
+      if (window.TI56_SAVED) return window.TI56_SAVED;
+      const s = window.localStorage && localStorage.getItem('ti56');
+      return s ? JSON.parse(s) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  const eng = new Engine(loadSaved());
+  let lastSaved = JSON.stringify(eng.save());
+  let saveTimer = 0;
+  function persist() {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    const s = JSON.stringify(eng.save());
+    if (s === lastSaved) return;
+    lastSaved = s;
+    const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ti56;
+    if (h) h.postMessage({ op: 'save', value: s });
+    else try { localStorage.setItem('ti56', s); } catch (e) { /* ohne Speicher */ }
+  }
+  function schedulePersist() {
+    if (!saveTimer) saveTimer = setTimeout(persist, 400);
+  }
+
+  // ---------- LED-Anzeige ----------
+  const SEGS = {
+    '0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc',
+    '7': 'abc', '8': 'abcdefg', '9': 'abcfgd', '-': 'g', ' ': '',
+  };
+  const GEOM = {
+    a: [4.2, 1, 8.6, 2.6], b: [13.2, 3.7, 2.6, 11.1], c: [13.2, 17.2, 2.6, 11.1], d: [4.2, 28.4, 8.6, 2.6],
+    e: [1.2, 17.2, 2.6, 11.1], f: [1.2, 3.7, 2.6, 11.1], g: [4.2, 14.7, 8.6, 2.6],
+  };
+  const NS = 'http://www.w3.org/2000/svg';
+  const led = document.getElementById('led');
+  const CELLS = 14;
+  const cellEls = [];
+  for (let i = 0; i < CELLS; i++) {
+    const x = i * 19 + (i >= 11 ? 8 : 0) + 3;
+    const g = document.createElementNS(NS, 'g');
+    g.setAttribute('transform', `translate(${x} 2) skewX(-6)`);
+    const segs = {};
+    for (const [name, [sx, sy, w, h]] of Object.entries(GEOM)) {
+      const r = document.createElementNS(NS, 'rect');
+      r.setAttribute('x', sx); r.setAttribute('y', sy); r.setAttribute('width', w); r.setAttribute('height', h);
+      r.setAttribute('rx', 1.2);
+      r.setAttribute('class', 'seg');
+      g.appendChild(r);
+      segs[name] = r;
+    }
+    const dp = document.createElementNS(NS, 'circle');
+    dp.setAttribute('cx', 17.3); dp.setAttribute('cy', 29.8); dp.setAttribute('r', 1.45);
+    dp.setAttribute('class', 'seg');
+    g.appendChild(dp);
+    segs.dp = dp;
+    led.appendChild(g);
+    cellEls.push(segs);
+  }
+
+  function toCells(d) {
+    const cells = [];
+    for (const ch of d.mant) {
+      if (ch === '.') {
+        if (cells.length) cells[cells.length - 1].dp = true;
+        else cells.push({ ch: '0', dp: true });
+      } else cells.push({ ch, dp: false });
+    }
+    while (cells.length < 11) cells.unshift({ ch: ' ', dp: false });
+    const exp = (d.exp || '   ').split('').map((ch) => ({ ch, dp: false }));
+    return cells.slice(-11).concat(exp);
+  }
+
+  function drawLed(cells) {
+    cells.forEach((cell, i) => {
+      const on = SEGS[cell.ch] ?? '';
+      const segs = cellEls[i];
+      for (const name of 'abcdefg') {
+        const lit = on.includes(name);
+        segs[name].classList.toggle('on', lit);
+        segs[name].classList.toggle('lit', lit);
+      }
+      segs.dp.classList.toggle('on', cell.dp);
+      segs.dp.classList.toggle('lit', cell.dp);
+    });
+  }
+
+  // ---------- Tastenfeld ----------
+  const SHORTCUT = {
+    '2nd': 'f', INV: 'i', lnx: 'l', CE: '⌫', CLR: 'esc', LRN: '⇧L', 'x⇄t': 'x', 'x²': 'q', '√x': 'w', '1/x': 'v',
+    SST: '→', STO: 's', RCL: 'r', SUM: 'm', 'yˣ': '^', BST: '←', EE: 'e', '(': '(', ')': ')', '÷': '/',
+    GTO: 'g', '×': '*', SBR: '⇧S', '−': '-', RST: '⇧R', '+': '+', 'R/S': 'Leertaste', '.': '.', '+/−': 'n', '=': '⏎',
+  };
+  const keysEl = document.getElementById('keys');
+  const keyEls = {};
+  LAYOUT.forEach((row, ri) => {
+    row.forEach(([main, sec], ci) => {
+      const r = ri + 1, c = ci + 1;
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      const s = document.createElement('div');
+      s.className = 'sec';
+      s.textContent = sec || '';
+      const k = document.createElement('button');
+      k.className = 'key';
+      k.textContent = main;
+      if (/^\d$/.test(main)) k.classList.add('num');
+      else if (main === '.' || main === '+/−') k.classList.add('num', 'small');
+      else if (['÷', '×', '−', '+', '='].includes(main)) k.classList.add('op');
+      else if (main === '2nd') k.classList.add('gold');
+      else if (main.length > 2) k.classList.add('prog');
+      const sc = SHORTCUT[main];
+      k.title = main + (sc ? `  (${sc})` : '') + (sec ? `  ·  2nd: ${sec}` : '');
+      k.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        flashKey(r, c);
+        press(r, c);
+      });
+      cell.appendChild(s);
+      cell.appendChild(k);
+      keysEl.appendChild(cell);
+      keyEls[r + ',' + c] = k;
+    });
+  });
+
+  function flashKey(r, c) {
+    const k = keyEls[r + ',' + c];
+    if (!k) return;
+    k.classList.add('down');
+    setTimeout(() => k.classList.remove('down'), 110);
+  }
+
+  // ---------- Ablauf ----------
+  let looping = false;
+  function press(r, c) {
+    eng.press(r, c);
+    afterInput();
+  }
+  function afterInput() {
+    render();
+    if (eng.running) ensureLoop();
+    else schedulePersist();
+  }
+  function ensureLoop() {
+    if (looping) return;
+    looping = true;
+    requestAnimationFrame(loop);
+  }
+  function loop() {
+    if (!eng.running) {
+      looping = false;
+      render();
+      persist();
+      return;
+    }
+    eng.tick(80);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  const ann = (id) => document.getElementById(id);
+  function render() {
+    const st = eng.status();
+    if (eng.running && !st.paused) {
+      drawLed(toCells({ mant: '', exp: null }));
+      led.classList.remove('flash');
+    } else {
+      const d = eng.display();
+      drawLed(toCells(d));
+      led.classList.toggle('flash', !!d.flash);
+    }
+    ann('a-2nd').classList.toggle('on', st.second);
+    ann('a-inv').classList.toggle('on', st.inv);
+    ann('a-angle').textContent = st.angle.toUpperCase();
+    ann('a-fix').textContent = st.fix === null ? 'FIX' : 'FIX ' + st.fix;
+    ann('a-fix').classList.toggle('on', st.fix !== null);
+    ann('a-par').textContent = '( ' + st.parens;
+    ann('a-par').classList.toggle('on', st.parens > 0);
+    ann('a-pend').textContent = st.pending ? st.pending + ' _' : '';
+    ann('a-pend').classList.toggle('on', !!st.pending);
+    ann('a-lrn').classList.toggle('on', st.lrn);
+    ann('a-run').classList.toggle('on', st.running);
+    keyEls['1,1'].classList.toggle('armed', st.second);
+    if (listOpen()) renderList();
+  }
+
+  // ---------- Programmliste ----------
+  const listEl = document.getElementById('list');
+  const listBody = document.getElementById('list-body');
+  const rows = [];
+  for (let i = 0; i < 100; i++) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = '<span class="step"></span><span class="code"></span><span class="name"></span>';
+    row.addEventListener('click', () => {
+      if (eng.running) return;
+      eng.pc = i;
+      render();
+      schedulePersist();
+    });
+    listBody.appendChild(row);
+    rows.push(row);
+  }
+  let lastPc = -1;
+  function listOpen() { return listEl.classList.contains('open'); }
+  function renderList() {
+    const prog = eng.listing();
+    prog.forEach((s, i) => {
+      const row = rows[i];
+      row.children[0].textContent = String(i).padStart(2, '0');
+      row.children[1].textContent = String(s.code).padStart(2, '0');
+      row.children[2].textContent = s.name;
+      row.classList.toggle('nop', s.name === 'Nop');
+      row.classList.toggle('pc', i === eng.pc);
+    });
+    if (eng.pc !== lastPc) {
+      lastPc = eng.pc;
+      const row = rows[Math.min(eng.pc, 99)];
+      const top = row.offsetTop, h = listBody.clientHeight;
+      if (top < listBody.scrollTop || top > listBody.scrollTop + h - 24) listBody.scrollTop = top - h / 2;
+    }
+  }
+  function toggleSheet(id, force) {
+    const el = document.getElementById(id);
+    const open = force === undefined ? !el.classList.contains('open') : force;
+    for (const s of document.querySelectorAll('.sheet')) s.classList.remove('open');
+    el.classList.toggle('open', open);
+    document.getElementById('b-list').classList.toggle('on', listOpen());
+    document.getElementById('b-help').classList.toggle('on', document.getElementById('help').classList.contains('open'));
+    lastPc = -1;
+    render();
+  }
+  document.getElementById('b-list').addEventListener('click', () => toggleSheet('list'));
+  document.getElementById('b-help').addEventListener('click', () => toggleSheet('help'));
+  for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => toggleSheet('list', false));
+
+  // ---------- Tastatur des Mac ----------
+  const KEYMAP = {
+    '0': [8, 2], '1': [7, 2], '2': [7, 3], '3': [7, 4], '4': [6, 2], '5': [6, 3], '6': [6, 4],
+    '7': [5, 2], '8': [5, 3], '9': [5, 4], '.': [8, 3], ',': [8, 3],
+    '+': [7, 5], '-': [6, 5], '*': [5, 5], '/': [4, 5], ':': [4, 5], '^': [3, 5], '(': [4, 3], ')': [4, 4],
+    'Enter': [8, 5], '=': [8, 5], 'Backspace': [1, 4], 'Delete': [1, 4], 'Escape': [1, 5],
+    'f': [1, 1], 'i': [1, 2], 'l': [1, 3], 'n': [8, 4], 'e': [4, 2], 's': [3, 2], 'r': [3, 3], 'm': [3, 4],
+    'x': [2, 2], 'q': [2, 3], 'w': [2, 4], 'v': [2, 5], 'g': [5, 1], ' ': [8, 1],
+    'L': [2, 1], 'S': [6, 1], 'R': [7, 1], 'ArrowRight': [3, 1], 'ArrowLeft': [4, 1],
+  };
+  document.addEventListener('keydown', (ev) => {
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.key === '?') { ev.preventDefault(); toggleSheet('help'); return; }
+    if (ev.key === 'p') {
+      ev.preventDefault();
+      if (!eng.second) press(1, 1);
+      flashKey(1, 4);
+      press(1, 4);
+      return;
+    }
+    const pos = KEYMAP[ev.key];
+    if (!pos) return;
+    ev.preventDefault();
+    if (ev.repeat && (ev.key === ' ' || ev.key === 'f')) return;
+    flashKey(pos[0], pos[1]);
+    press(pos[0], pos[1]);
+  });
+
+  // ---------- Größe ----------
+  const stage = document.getElementById('stage');
+  function fit() {
+    const s = Math.min(window.innerWidth / 380, window.innerHeight / 730);
+    stage.style.transform = `translate(${(window.innerWidth - 380 * s) / 2}px, ${(window.innerHeight - 730 * s) / 2}px) scale(${s})`;
+  }
+  window.addEventListener('resize', fit);
+  fit();
+
+  // ---------- Schnittstelle zur Mac-Hülle ----------
+  window.TI56 = {
+    copyText: () => eng.valueText(),
+    paste: (text) => {
+      if (eng.running || eng.lrn) return false;
+      const v = Number(String(text).trim().replace(/\s/g, '').replace(',', '.'));
+      if (!isFinite(v)) return false;
+      eng.entry = null;
+      eng.setX(v);
+      eng.afterOp = false;
+      afterInput();
+      return true;
+    },
+    toggleList: () => toggleSheet('list'),
+    toggleHelp: () => toggleSheet('help'),
+    clearProgram: () => { if (eng.running) eng.stop(); eng.lrn = false; eng.clearProgram(); afterInput(); },
+    clearMemory: () => { eng.keys('CMs'); afterInput(); },
+    flush: () => persist(),
+    engine: eng,
+  };
+  window.addEventListener('pagehide', persist);
+
+  render();
+})();
+</script>
+</body>
+</html>
